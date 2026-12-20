@@ -1,0 +1,7 @@
+Name: Sharpon
+Version: 7.3
+Description: A very badly coded code editor
+Type: Application
+Url: https://github.com/AaronoLW/Sharpon
+Architecture: x86_64
+Depends: SDL3, SDL3-image, SDL3-ttf
