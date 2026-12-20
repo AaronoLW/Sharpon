@@ -26,7 +26,10 @@ public static class XTermEx
         ];
 
         if (index < 0 || index > 255)
+        {
+            Console.WriteLine(index);
             throw new ArgumentOutOfRangeException(nameof(index));
+        }
 
         if (index < 16)
             return ansiColors[index];

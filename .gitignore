@@ -15,5 +15,8 @@ Nix/devenv.local.yaml
 # direnv
 Nix/.direnv
 
+# Rust
+SharponRust/target
+
 # pre-commit
 Nix/.pre-commit-config.yaml

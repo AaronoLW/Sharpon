@@ -7,7 +7,19 @@ using SDL3;
 
 public class Terminal : IPermutable, IRenderable, IRequireTextEditing, IDisposable
 {
-    public bool Opened;
+    private bool _opened = false;
+
+    public bool Opened
+    {
+        get => _opened;
+        set
+        {
+            if (value && _pty == null)
+                SetupPty();
+
+            _opened = value;
+        }
+    }
 
     private bool _shouldRender = false;
     public bool ShouldRender { get => _shouldRender || Height >= 1; set => _shouldRender = value; }
@@ -19,10 +31,10 @@ public class Terminal : IPermutable, IRenderable, IRequireTextEditing, IDisposab
     public Vector2 Position => new(0, App.WindowHeight - Height);
     public Vector2 TextPosition => Position + new Vector2(App.DEFAULT_PADDING);
 
-    private readonly Scroller _scroll = new(0);
+    private Scroller _scroll = new(0);
 
-    private readonly PtyProcess _pty;
-    private readonly XTerm.Terminal _terminal;
+    private PtyProcess? _pty;
+    private XTerm.Terminal? _terminal;
 
     private readonly float _characterWidth;
 
@@ -33,7 +45,19 @@ public class Terminal : IPermutable, IRenderable, IRequireTextEditing, IDisposab
     public Terminal()
     {
         _characterWidth = FontManager.FontRegular.MeasureString("W", _pointSize).X;
+    }
 
+    private void DestroyPty()
+    {
+        _terminal?.Dispose();
+
+        _terminal = null;
+        _pty = null;
+        _scroll = new(0);
+    }
+
+    private void SetupPty()
+    {
         string shellPath;
 
         if (OperatingSystem.IsWindows())
@@ -55,6 +79,12 @@ public class Terminal : IPermutable, IRenderable, IRequireTextEditing, IDisposab
         _pty.Input.WriteLine("HIIIIII");
         _pty.Input.WriteLine("clear");
 
+        _pty.Exited += (process) =>
+        {
+            DestroyPty();
+            Opened = false;
+        };
+
         _terminal = new();
 
         _ = ReadPty();
@@ -75,7 +105,7 @@ public class Terminal : IPermutable, IRenderable, IRequireTextEditing, IDisposab
         if (_previousWindowSize != App.WindowSize)
         {
             _previousWindowSize = App.WindowSize;
-            _terminal.Resize((int)(App.WindowWidth / _characterWidth - 2), (int)(MAX_HEIGHT / _characterWidth - 2));
+            _terminal?.Resize(Math.Max((int)(App.WindowWidth / _characterWidth - 2), 1), Math.Max((int)(MAX_HEIGHT / _characterWidth - 2), 1));
         }
 
         if (Opened && Input.MouseY > (App.WindowHeight - Height))
@@ -104,7 +134,7 @@ public class Terminal : IPermutable, IRenderable, IRequireTextEditing, IDisposab
 
     private void RenderCaret(Renderer renderer)
     {
-        Vector2 caretPosition = TextPosition + new Vector2(_terminal.Buffer.X * _characterWidth, _terminal.Buffer.Y * (_pointSize + App.LINE_SPACING_POINT_SIZE_INCREASE) - _scroll.Scroll);
+        Vector2 caretPosition = TextPosition + new Vector2(_terminal!.Buffer.X * _characterWidth, _terminal.Buffer.Y * (_pointSize + App.LINE_SPACING_POINT_SIZE_INCREASE) - _scroll.Scroll);
         CaretStyle caretStyle = XTermEx.ToCaretStyle(_terminal.Options.CursorStyle);
 
         if (caretStyle == CaretStyle.Beam)
@@ -126,9 +156,9 @@ public class Terminal : IPermutable, IRenderable, IRequireTextEditing, IDisposab
 
     private void RenderTerminal(Renderer renderer)
     {
-        var buffer = _terminal.Buffer;
+        var buffer = _terminal?.Buffer;
 
-        for (int row = 0; row < buffer.Rows; row++)
+        for (int row = 0; row < buffer?.Rows; row++)
         {
             var line = buffer.Lines[buffer.YDisp + row];
             if (line == null)
@@ -144,10 +174,20 @@ public class Terminal : IPermutable, IRenderable, IRequireTextEditing, IDisposab
                 string character = cell.Content;
 
                 Color color;
+
                 if (cell.Attributes.Fg == 256)
+                {
                     color = Color.White;
+                }
+                else if (cell.Attributes.Fg > 256)
+                {
+                    string hexString = cell.Attributes.Fg.ToString();
+                    color = Color.FromHex(hexString);
+                }
                 else
+                {
                     color = XTermEx.XtermColor(cell.Attributes.Fg);
+                }
 
                 Vector2 position = TextPosition + new Vector2(_characterWidth * col, ((_pointSize + App.LINE_SPACING_POINT_SIZE_INCREASE) * row) - _scroll.Scroll);
                 renderer.RenderString(FontManager.FontRegular, _pointSize, character, position, color);
@@ -157,7 +197,10 @@ public class Terminal : IPermutable, IRenderable, IRequireTextEditing, IDisposab
 
     public void TextEdit(IKeybindSet keybindSet)
     {
-        _pty.Input.Write(Program.TextInput);
+        if (!Opened)
+            return;
+
+        _pty!.Input.Write(Program.TextInput);
 
         if (!Input.IsKeyDown(SDL.Keycode.LCtrl))
         {
@@ -204,19 +247,21 @@ public class Terminal : IPermutable, IRenderable, IRequireTextEditing, IDisposab
     {
         while (true)
         {
-            var stream = _pty.Output;
+            var stream = _pty!.Output;
 
             char[] buffer = new char[1024];
             int bytesRead = await stream.ReadAsync(buffer);
 
-            _terminal.Write(new string(buffer[0..bytesRead]));
+            string contents = new(buffer[0..bytesRead]);
+
+            _terminal!.Write(contents);
             ScrollTerminal();
         }
     }
 
     private void ScrollTerminal()
     {
-        if ((_terminal.Buffer.Y + 2) * (_pointSize + App.LINE_SPACING_POINT_SIZE_INCREASE) >= Height)
+        if ((_terminal!.Buffer.Y + 2) * (_pointSize + App.LINE_SPACING_POINT_SIZE_INCREASE) >= Height)
         {
             _scroll.SetScroll((_terminal.Buffer.Y + 2) * (_pointSize + App.LINE_SPACING_POINT_SIZE_INCREASE) - MAX_HEIGHT);
         }
@@ -228,8 +273,6 @@ public class Terminal : IPermutable, IRenderable, IRequireTextEditing, IDisposab
 
     public void Dispose()
     {
-        _terminal.Dispose();
-        _pty.Dispose();
-        _pty.Dispose();
+        DestroyPty();
     }
 }
