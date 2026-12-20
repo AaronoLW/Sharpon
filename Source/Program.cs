@@ -22,7 +22,7 @@ internal static class Program
             return;
         }
 
-        if (args.Length > 0 && args[0] == "-v" || args[0] == "--version")
+        if (args.Length > 0 && (args[0] == "-v" || args[0] == "--version"))
         {
             Console.WriteLine($"Sharpon {VERSION}");
             return;
