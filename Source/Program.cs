@@ -10,6 +10,8 @@ internal static class Program
     public const int FramesPerSecond = 400;
     private readonly static double _targetFrameTime = 1000.0 / FramesPerSecond;
 
+    public const string VERSION = "7.3";
+
     private static void Main(string[] args)
     {
         Smash.Init();
@@ -17,6 +19,12 @@ internal static class Program
         if (args.Length > 1)
         {
             Console.WriteLine("Too many arguments");
+            return;
+        }
+
+        if (args.Length > 0 && args[0] == "-v" || args[0] == "--version")
+        {
+            Console.WriteLine($"Sharpon {VERSION}");
             return;
         }
 
